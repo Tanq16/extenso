@@ -15,6 +15,31 @@
   ${scope} ${redditFeed} > :is(hr, .virtualized-placeholder[style*="height: 0px"]) { display: none; }
   ${scope} ${redditFeed} > :not(article, shreddit-ad-post, .virtualized-placeholder, faceplate-batch, hr, [slot]) { position: absolute; }
   ${scope} ${redditFeed} > :is(article, shreddit-ad-post) { border-bottom: 1px solid var(--color-neutral-border-weak); }`;
+  const GUIDE_SECTION = 'ytd-guide-section-renderer:not(:has(a[href="/"], ytd-guide-collapsible-section-entry-renderer))';
+  const GUIDE_EXPLORE = `a:is(${[
+    '[href^="/feed/storefront"]',
+    '[href="/feed/charts"]',
+    '[href="/gaming"]',
+    '[href="/learning"]',
+    '[href="/podcasts"]',
+    '[href="/playables"]',
+    '[href="/channel_memberships"]',
+    '[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"]',
+    '[href="/channel/UC4R8DWoMoI7CAwX8_LjQHig"]',
+    '[href="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]',
+    '[href="/channel/UCEgdi0XIXXZ-qJOFPf4JSKw"]',
+    '[href="/channel/UCrpQ4p1Ql_hG8rKXIKM1MOQ"]',
+    '[href="/channel/UCtFRv9O2AHqOZjjynzrv-xg"]',
+  ].join(', ')})`;
+  const GUIDE_EXTRAS = `a:is(${[
+    '[href="/premium"]',
+    '[href="/labs"]',
+    '[href^="https://music.youtube.com/"]',
+    '[href^="https://www.youtubekids.com/"]',
+    '[href^="https://studio.youtube.com/"]',
+    '[href^="https://tv.youtube.com/"]',
+  ].join(', ')})`;
+
   const builtins = [
     {
       id: 'amazon-sponsored',
@@ -361,10 +386,12 @@ ${redditColumns('.grid-container')}
       enabled: false,
       matches: ['https://www.youtube.com/*'],
       hide: [
-        'ytd-guide-section-renderer:has(a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"])',
+        `${GUIDE_SECTION}:has(a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"])`,
+        `ytd-guide-entry-renderer:has(${GUIDE_EXPLORE})`,
         'ytd-rich-section-renderer:has(ytd-chips-shelf-with-video-shelf-renderer)',
       ],
       remove: [],
+      css: ['ytd-guide-renderer { --extenso-explore: hidden; }'],
     },
     {
       id: 'youtube-hype-shelf',
@@ -382,10 +409,16 @@ ${redditColumns('.grid-container')}
       enabled: false,
       matches: ['https://www.youtube.com/*'],
       hide: [
-        'ytd-guide-section-renderer:has(a[href="/premium"])',
+        `${GUIDE_SECTION}:has(a[href="/premium"])`,
+        `ytd-guide-entry-renderer:has(${GUIDE_EXTRAS})`,
         'ytd-guide-renderer #footer',
       ],
       remove: [],
+      css: [
+        `@container style(--extenso-explore: hidden) {
+          ytd-guide-collapsible-section-entry-renderer:has(#section-items a):not(:has(#section-items a:not(${GUIDE_EXPLORE}, ${GUIDE_EXTRAS}))) { display: none !important; }
+        }`,
+      ],
     },
     {
       id: 'youtube-premium-upsells',
