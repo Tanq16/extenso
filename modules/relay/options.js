@@ -22,7 +22,7 @@ const parseHeaders = (text) => {
 const options = (values, labels = {}) => values.map((value) => h('option', { value }, labels[value] ?? value));
 
 export async function render(container) {
-  const settings = await storage.getSettings('relay');
+  let { targets } = await storage.getSettings('relay');
   const status = h('p', { className: 'status' });
   const formStatus = h('p', { className: 'status' });
   const list = h('ul', { className: 'list' });
@@ -35,9 +35,10 @@ export async function render(container) {
   const headers = h('textarea', { className: 'code', spellcheck: false, placeholder: 'Authorization: Bearer token' });
   let editing = null;
 
-  const persist = async (message) => {
+  const persist = async (next, message) => {
     try {
-      await storage.updateSettings('relay', { targets: settings.targets });
+      await storage.updateSettings('relay', { targets: next });
+      targets = next;
       setStatus(status, message, 'success');
     } catch (error) {
       setStatus(status, error.message, 'error');
@@ -64,7 +65,7 @@ export async function render(container) {
   };
 
   const open = (target) => {
-    editing = target;
+    editing = target?.id ?? null;
     title.textContent = target ? 'Edit target' : 'New target';
     name.value = target?.name ?? '';
     url.value = target?.url ?? '';
@@ -102,10 +103,11 @@ export async function render(container) {
       setStatus(formStatus, error.message, 'error');
       return;
     }
-    if (editing) Object.assign(editing, target);
-    else settings.targets.push({ id: crypto.randomUUID(), enabled: true, ...target });
+    const next = editing
+      ? targets.map((other) => (other.id === editing ? { ...other, ...target } : other))
+      : [...targets, { id: crypto.randomUUID(), enabled: true, ...target }];
     close();
-    persist(`Saved ${target.name}.`);
+    persist(next, `Saved ${target.name}.`);
   };
 
   const testButton = h('button', {
@@ -136,12 +138,12 @@ export async function render(container) {
   );
 
   const draw = () => {
-    list.replaceChildren(...settings.targets.map((target) => {
+    if (editing && !targets.some(({ id }) => id === editing)) close();
+    list.replaceChildren(...targets.map((target) => {
       const button = h('button', { type: 'button', className: 'small', onclick: () => test(target, button, status) }, icon('flask-conical'), 'Test');
       return h('li', {},
         toggle(target.enabled, (checked) => {
-          target.enabled = checked;
-          persist(`${target.name} ${checked ? 'on' : 'off'}.`);
+          persist(targets.map((other) => (other.id === target.id ? { ...other, enabled: checked } : other)), `${target.name} ${checked ? 'on' : 'off'}.`);
         }),
         h('span', {}, target.name),
         h('span', { className: 'muted mono grow truncate' }, `${target.method} ${target.url}`),
@@ -151,17 +153,23 @@ export async function render(container) {
         h('button', {
           type: 'button',
           className: 'small danger',
-          onclick: () => {
-            settings.targets = settings.targets.filter((other) => other !== target);
-            if (editing === target) close();
-            persist(`Deleted ${target.name}.`);
-          },
+          onclick: () => persist(targets.filter(({ id }) => id !== target.id), `Deleted ${target.name}.`),
         }, icon('trash-2'), 'Delete'),
       );
     }));
-    list.hidden = !settings.targets.length;
-    empty.hidden = !!settings.targets.length;
+    list.hidden = !targets.length;
+    empty.hidden = !!targets.length;
   };
+
+  chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area !== 'local' || !Object.hasOwn(changes, storage.settingsKey('relay'))) return;
+    try {
+      ({ targets } = await storage.getSettings('relay'));
+      draw();
+    } catch (error) {
+      setStatus(status, error.message, 'error');
+    }
+  });
 
   container.append(
     await moduleCard('relay'),
