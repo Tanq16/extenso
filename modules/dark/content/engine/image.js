@@ -58,7 +58,7 @@
     const quote = opening[index + 8];
     const viewBox = opening.slice(index + 9, opening.indexOf(quote, index + 9)).split(/[\s,]+/).map(parseFloat);
     if (viewBox.length !== 4 || viewBox.some(Number.isNaN)) return { dataURL, useViewBox: true };
-    const svg = `<svg width="${viewBox[2] - viewBox[0]}" height="${viewBox[3] - viewBox[1]}" ${text.slice(5)}`;
+    const svg = `<svg width="${viewBox[2]}" height="${viewBox[3]}" ${text.slice(5)}`;
     return { dataURL: toSVGDataURL(svg), useViewBox: true };
   };
 
@@ -132,7 +132,6 @@
     return new Promise((resolve) => queue.add(() => {
       const analysis = analyzeImage(image);
       resolve({
-        src: url,
         dataURL: analysis.isLarge ? '' : dataURL,
         width: image.naturalWidth ?? image.width,
         height: image.naturalHeight ?? image.height,
