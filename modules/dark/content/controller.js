@@ -6,6 +6,7 @@
   const topURL = isTop ? location.href : `${origins[origins.length - 1]}/`;
   const frameURL = /^https?:$/.test(location.protocol) ? location.href : topURL;
   const host = URL.parse(topURL)?.hostname;
+  const CHALLENGE = '#challenge-running, form#challenge-form, script[src*="/cdn-cgi/challenge-platform/"]';
   const settingsKey = storage.settingsKey('dark');
   const stateKey = storage.stateKey('dark');
 
@@ -13,6 +14,11 @@
   let themed = false;
   let unwatch = null;
   let onHosts = null;
+
+  const cacheable = () => {
+    const status = performance.getEntriesByType('navigation')[0]?.responseStatus ?? 0;
+    return (status === 0 || status === 200) && !document.querySelector(CHALLENGE);
+  };
 
   const setThemed = (on) => {
     if (on === themed) return;
@@ -42,9 +48,15 @@
     let known = cached;
     const decide = (isDark, initial) => {
       setThemed(!isDark);
-      if (isDark && (initial || !known)) report('remember');
-      if (!isDark && known) report('forget');
-      known = isDark;
+      if (isDark) {
+        if ((initial || !known) && cacheable()) {
+          report('remember');
+          known = true;
+        }
+        return;
+      }
+      if (known) report('forget');
+      known = false;
     };
     if (!cached) setThemed(true);
     detector.run((isDark) => {
