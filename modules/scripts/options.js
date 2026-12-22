@@ -110,6 +110,7 @@ export async function render(container) {
         world: script.world,
         runAt: script.runAt,
         matches: script.matches,
+        frame: script.frame,
       }, 'New script');
     } catch (error) {
       setStatus(target, error.message, 'error');

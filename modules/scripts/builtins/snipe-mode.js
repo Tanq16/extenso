@@ -18,11 +18,27 @@
   let target = null;
   const batches = [];
 
+  const styles = new Map();
+  const styleRoot = (element) => {
+    const scope = element.getRootNode();
+    if (scope === document || styles.get(scope)?.isConnected) return;
+    styles.set(scope, style.cloneNode(true));
+    scope.append(styles.get(scope));
+  };
+  const parentOf = (element) => element.parentElement ?? element.getRootNode().host ?? null;
+  const childToward = (element) => {
+    let child = hovered;
+    while (child && parentOf(child) !== element) child = parentOf(child);
+    return child;
+  };
+
   const pickable = (element) => element && element !== document.documentElement && element !== document.body && element !== banner;
   const aim = (element) => {
     target?.removeAttribute(TARGET);
     target = pickable(element) ? element : null;
-    target?.setAttribute(TARGET, '');
+    if (!target) return;
+    styleRoot(target);
+    target.setAttribute(TARGET, '');
   };
 
   const remove = (elements) => {
@@ -52,7 +68,7 @@
   };
 
   const onOver = (event) => {
-    hovered = event.target;
+    [hovered] = event.composedPath();
     aim(hovered);
   };
 
@@ -69,8 +85,8 @@
     const key = event.key?.toLowerCase();
     const command = event.ctrlKey || event.metaKey;
     if (key === 'escape') off();
-    else if (key === 'arrowup') aim(pickable(target?.parentElement) ? target.parentElement : target);
-    else if (key === 'arrowdown') aim([...target?.children ?? []].find((child) => child.contains(hovered)) ?? target);
+    else if (key === 'arrowup') aim(target && pickable(parentOf(target)) ? parentOf(target) : target);
+    else if (key === 'arrowdown') aim((target && childToward(target)) ?? target);
     else if (key === 'z' && command) undo();
     else if (key === 's' && !command && !event.altKey) removeBySelector();
     else return;
@@ -84,6 +100,7 @@
     removeEventListener('mouseover', onOver, true);
     removeEventListener('keydown', onKey, true);
     style.remove();
+    for (const copied of styles.values()) copied.remove();
     banner.remove();
     delete window.__snipeOff;
   };

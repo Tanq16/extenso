@@ -20,11 +20,42 @@
   let target = null;
   const picked = [];
 
+  const styles = new Map();
+  const styleRoot = (element) => {
+    const scope = element.getRootNode();
+    if (scope === document || styles.get(scope)?.isConnected) return;
+    styles.set(scope, style.cloneNode(true));
+    scope.append(styles.get(scope));
+  };
+  const parentOf = (element) => element.parentElement ?? element.getRootNode().host ?? null;
+  const childToward = (element) => {
+    let child = hovered;
+    while (child && parentOf(child) !== element) child = parentOf(child);
+    return child;
+  };
+
+  const flatText = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.data.replace(/\s+/g, ' ');
+    if (node.nodeType !== Node.ELEMENT_NODE || node.matches('script, style, noscript, template')) return '';
+    if (node.localName === 'br') return '\n';
+    const { display, visibility } = getComputedStyle(node);
+    if (display === 'none' || visibility !== 'visible') return '';
+    const nodes = node.localName === 'slot' ? node.assignedNodes({ flatten: true }) : (node.shadowRoot ?? node).childNodes;
+    const text = [...nodes].map(flatText).join('');
+    return display.startsWith('inline') || display === 'contents' ? text : `\n${text.trim()}\n`;
+  };
+  const textOf = (element) => {
+    const composed = [element, ...element.querySelectorAll('*')].some((node) => node.shadowRoot || node.localName === 'slot');
+    return (composed ? flatText(element).replace(/\n{3,}/g, '\n\n') : element.innerText ?? '').trim();
+  };
+
   const pickable = (element) => element && element !== document.documentElement && element !== document.body && element !== banner;
   const aim = (element) => {
     target?.removeAttribute(TARGET);
     target = pickable(element) ? element : null;
-    target?.setAttribute(TARGET, '');
+    if (!target) return;
+    styleRoot(target);
+    target.setAttribute(TARGET, '');
   };
 
   const copy = (text) => {
@@ -36,7 +67,9 @@
       copied = true;
     };
     addEventListener('copy', onCopy, true);
+    window.__extensoCopying = true;
     document.execCommand('copy');
+    delete window.__extensoCopying;
     removeEventListener('copy', onCopy, true);
     return copied;
   };
@@ -46,13 +79,16 @@
     if (index === -1) picked.push(element);
     else picked.splice(index, 1);
     element.toggleAttribute(PICKED, index === -1);
-    const text = picked.map((item) => item.innerText.trim()).filter(Boolean).join('\n\n');
+    const text = picked.map(textOf).filter(Boolean).join('\n\n');
+    if (picked.length && !text) return say('Found no text in that element.');
     say(copy(text) ? `Copied ${count(picked.length)}.` : 'Could not copy to the clipboard.');
   };
 
   const onOver = (event) => {
-    hovered = event.target;
-    aim(hovered);
+    const path = event.composedPath().filter((node) => node instanceof Element);
+    [hovered] = path;
+    const stack = hovered.getRootNode().elementsFromPoint(event.clientX, event.clientY);
+    aim([hovered, ...stack, ...path].find((element) => pickable(element) && textOf(element)) ?? hovered);
   };
 
   const onPress = (event) => {
@@ -65,8 +101,8 @@
   const onKey = (event) => {
     const key = event.key?.toLowerCase();
     if (key === 'escape') off();
-    else if (key === 'arrowup') aim(pickable(target?.parentElement) ? target.parentElement : target);
-    else if (key === 'arrowdown') aim([...target?.children ?? []].find((child) => child.contains(hovered)) ?? target);
+    else if (key === 'arrowup') aim(target && pickable(parentOf(target)) ? parentOf(target) : target);
+    else if (key === 'arrowdown') aim((target && childToward(target)) ?? target);
     else return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -79,6 +115,7 @@
     removeEventListener('mouseover', onOver, true);
     removeEventListener('keydown', onKey, true);
     style.remove();
+    for (const copied of styles.values()) copied.remove();
     banner.remove();
     delete window.__copyOff;
   };

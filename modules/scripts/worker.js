@@ -6,6 +6,7 @@ const MENU = scriptId('scripts', 'run');
 const MENU_ITEM = `${MENU}:`;
 const PREFIX = scriptId('scripts', '');
 const CONTEXTS = ['page', 'frame', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
+const PROBE_TIMEOUT = 1000;
 const { storage, modules } = globalThis.extenso;
 const { scriptsOf, sourceOf } = modules.scripts;
 
@@ -83,8 +84,9 @@ export async function sync(settings) {
 // userScripts.execute leaves InjectionResult.error unset when the injected code throws or rejects.
 const guard = (code) => `(async () => {
 try {
+await (async () => {
 ${code}
-;
+})();
 return { ok: true };
 } catch (error) {
 return { error: String(error?.message ?? error) };
@@ -92,21 +94,22 @@ return { error: String(error?.message ?? error) };
 })()`;
 
 const PROBE = `(() => {
-  let depth = 0;
-  for (let view = window; view !== view.parent; view = view.parent) depth += 1;
-  return { depth, area: innerWidth * innerHeight, selected: getSelection()?.isCollapsed === false };
+  return { area: innerWidth * innerHeight, text: document.body?.innerText.trim().length ?? 0, selected: getSelection()?.isCollapsed === false };
 })()`;
 
 const contentFrame = async (tabId) => {
-  const frames = (await chrome.userScripts.execute({ target: { tabId, allFrames: true }, js: [{ code: PROBE }] }))
-    .filter(({ result }) => result);
+  const probes = await Promise.race([
+    chrome.userScripts.execute({ target: { tabId, allFrames: true }, js: [{ code: PROBE }], injectImmediately: true }),
+    new Promise((resolve) => setTimeout(resolve, PROBE_TIMEOUT, [])),
+  ]);
+  const frames = probes.filter(({ result }) => result);
   const selected = frames.find(({ result }) => result.selected);
   if (selected) return selected.frameId;
-  const top = frames.find(({ frameId }) => frameId === 0)?.result.area ?? 0;
-  const [deepest] = frames
-    .filter(({ result }) => result.area >= top / 2)
-    .sort((a, b) => b.result.depth - a.result.depth || b.result.area - a.result.area);
-  return deepest?.frameId ?? 0;
+  const top = frames.find(({ frameId }) => frameId === 0)?.result ?? { area: 0, text: 0 };
+  const [content] = frames
+    .filter(({ frameId, result }) => frameId !== 0 && result.area >= top.area / 2 && result.text > top.text / 4)
+    .sort((a, b) => b.result.text - a.result.text);
+  return content?.frameId ?? 0;
 };
 
 const run = async (id, tabId) => {
@@ -121,6 +124,7 @@ const run = async (id, tabId) => {
     target: { tabId, frameIds: [frameId] },
     js: [{ code: guard(await sourceOf(script)) }],
     world: script.world,
+    injectImmediately: true,
   });
   const outcome = injection?.error ?? injection?.result?.error;
   if (outcome) throw new Error(outcome);
