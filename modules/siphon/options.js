@@ -4,7 +4,7 @@ import './module.js';
 import { h, icon, setStatus } from '../../ui/dom.js';
 import { moduleCard } from '../../ui/modules.js';
 
-const { storage, match } = globalThis.extenso;
+const { storage, modules } = globalThis.extenso;
 
 const SOURCES = [
   { value: 'query', label: 'Query param', key: 'Query parameter', hint: 'token' },
@@ -72,16 +72,7 @@ function editor(rule, { onSave, onCancel }) {
   const save = (event) => {
     event.preventDefault();
     if (!name.value.trim()) return setStatus(status, 'Name is required.', 'error');
-    if (!match.isValid(pattern.value.trim())) return setStatus(status, 'Scope must be a valid match pattern.', 'error');
-    if (urlRegex.value.trim()) {
-      try {
-        new RegExp(urlRegex.value.trim());
-      } catch (error) {
-        return setStatus(status, `URL regex: ${error.message}`, 'error');
-      }
-    }
-    onSave({
-      ...rule,
+    const saved = {
       name: name.value.trim(),
       scope: { pattern: pattern.value.trim(), urlRegex: urlRegex.value.trim() },
       source: source.value,
@@ -89,7 +80,10 @@ function editor(rule, { onSave, onCancel }) {
       extract: { mode: extractMode.value, regex: regex.value, path: path.value },
       keep: { mode: keepMode.value, n: Math.max(1, Number(keepN.value) || 1) },
       on: { notify: notify.checked, copy: copy.checked },
-    });
+    };
+    const problem = modules.siphon.problemWith(saved);
+    if (problem) return setStatus(status, problem, 'error');
+    onSave(saved);
   };
 
   return h('form', { className: 'card', onsubmit: save },
@@ -122,6 +116,7 @@ export async function render(container) {
 
   const settings = await storage.getSettings('siphon');
   let rules = settings.rules;
+  let editing = null;
 
   const persist = async (next, message) => {
     try {
@@ -137,21 +132,28 @@ export async function render(container) {
     }
   };
 
+  const closeEditor = () => {
+    editing = null;
+    slot.replaceChildren();
+  };
+
   const openEditor = (rule) => {
+    editing = rule.id;
     slot.replaceChildren(
       editor(rule, {
-        onCancel: () => slot.replaceChildren(),
+        onCancel: closeEditor,
         onSave: async (saved) => {
-          const next = saved.id
-            ? rules.map((item) => (item.id === saved.id ? saved : item))
+          const next = rule.id
+            ? rules.map((item) => (item.id === rule.id ? { ...item, ...saved } : item))
             : [...rules, { ...saved, id: crypto.randomUUID(), enabled: true }];
-          if (await persist(next, `Saved ${saved.name}.`)) slot.replaceChildren();
+          if (await persist(next, `Saved ${saved.name}.`)) closeEditor();
         },
       }),
     );
   };
 
   const draw = () => {
+    if (editing && !rules.some(({ id }) => id === editing)) closeEditor();
     list.replaceChildren(...rules.map((rule) => {
       const enable = h('input', {
         type: 'checkbox',

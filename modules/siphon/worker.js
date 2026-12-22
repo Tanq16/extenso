@@ -3,8 +3,8 @@ import '../../lib/match.js';
 import { syncContentScripts } from '../../lib/content-scripts.js';
 import './module.js';
 
-const { storage, match } = globalThis.extenso;
-const ICON = 'icons/icon128.png';
+const { storage, match, modules } = globalThis.extenso;
+const ICON = chrome.runtime.getURL('icons/icon128.png');
 const OFFSCREEN = 'modules/siphon/offscreen.html';
 
 const SOURCES = {
@@ -30,11 +30,12 @@ const scopeMatches = (rule, url) => {
   }
 };
 
+const PATH_PARTS = /\["(?:[^"\\]|\\.)*"\]|\[\d+\]|(?:(?!\[\d+\]|\[")[^.])+/g;
 const pickJson = (root, path) => {
   let node = root;
-  for (const part of path.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean)) {
+  for (const part of path.match(PATH_PARTS) ?? []) {
     if (node == null) return undefined;
-    node = node[part];
+    node = node[/^\[(\d+|".*")\]$/.test(part) ? JSON.parse(part.slice(1, -1)) : part];
   }
   return node;
 };
@@ -141,7 +142,7 @@ const ingest = (sources, url, extractRaw) =>
   serialize(async () => {
     const settings = await storage.getSettings('siphon');
     const rules = enabledRules(settings).filter(
-      (rule) => sources.includes(rule.source) && scopeMatches(rule, url),
+      (rule) => sources.includes(rule.source) && scopeMatches(rule, typeof url === 'function' ? url(rule) : url),
     );
     if (!rules.length) return;
     const state = await storage.getState('siphon');
@@ -157,7 +158,8 @@ const ingest = (sources, url, extractRaw) =>
     await storage.setState('siphon', state);
     for (const { rule, value } of hits) {
       if (rule.on?.notify) {
-        chrome.notifications.create({ type: 'basic', iconUrl: ICON, title: 'Siphon', message: `Captured ${rule.name}` });
+        chrome.notifications.create({ type: 'basic', iconUrl: ICON, title: 'Siphon', message: `Captured ${rule.name}` })
+          .catch((error) => console.error('[extenso] siphon notification failed', error));
       }
       if (rule.on?.copy) copyToClipboard(value).catch(() => {});
     }
@@ -186,11 +188,17 @@ chrome.webRequest.onHeadersReceived.addListener(
   ['responseHeaders', 'extraHeaders'],
 );
 
+const cookieURL = (cookie) => (rule) => {
+  const domain = cookie.domain.replace(/^\./, '');
+  const { host = '', port = '*' } = match.parse(rule.scope?.pattern) ?? {};
+  const scoped = host.replace(/^\*\./, '');
+  const target = !cookie.hostOnly && scoped.endsWith(`.${domain}`) ? scoped : domain;
+  return `https://${target}${port === '*' ? '' : `:${port}`}${cookie.path || '/'}`;
+};
+
 chrome.cookies.onChanged.addListener(({ cookie, removed }) => {
   if (removed) return;
-  const host = cookie.domain.replace(/^\./, '');
-  const url = `https://${host}${cookie.path || '/'}`;
-  void ingest([SOURCES.cookie], url, (rule) =>
+  void ingest([SOURCES.cookie], cookieURL(cookie), (rule) =>
     !rule.key || rule.key === cookie.name ? cookie.value : undefined,
   );
 });
@@ -235,27 +243,18 @@ const listCaptures = async () => {
   return settings.rules.map((rule) => {
     const latest = captures[rule.id]?.[0];
     return {
-      id: rule.id,
       name: rule.name,
-      source: rule.source,
-      key: rule.key ?? '',
-      enabled: rule.enabled !== false,
-      count: captures[rule.id]?.length ?? 0,
       value: latest?.value ?? null,
       at: latest?.at ?? null,
     };
   });
 };
 
-const clearCaptures = async ({ ruleId }) => {
-  const state = await storage.getState('siphon');
-  state.captures ??= {};
-  if (ruleId) delete state.captures[ruleId];
-  else state.captures = {};
-  await storage.setState('siphon', state);
-};
+const clearCaptures = () => serialize(() => storage.updateState('siphon', { captures: {} }));
 
 const addRule = async ({ rule }) => {
+  const problem = modules.siphon.problemWith(rule);
+  if (problem) throw new Error(problem);
   const settings = await storage.getSettings('siphon');
   const saved = { id: crypto.randomUUID(), enabled: true, ...rule };
   await storage.setSettings('siphon', { ...settings, rules: [...settings.rules, saved] });
@@ -282,7 +281,7 @@ export async function onMessage(message) {
     case 'list':
       return listCaptures();
     case 'clear':
-      return clearCaptures(message);
+      return clearCaptures();
     case 'addRule':
       return addRule(message);
     case 'storage':

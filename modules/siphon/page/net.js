@@ -1,8 +1,8 @@
 (() => {
   const TAG = 'siphon:net';
-  const post = (url, status, body) => {
+  const post = (url, body) => {
     try {
-      window.postMessage({ tag: TAG, url: new URL(url, location.href).href, status, body }, location.origin);
+      window.postMessage({ tag: TAG, url: new URL(url, location.href).href, body }, location.origin);
     } catch {}
   };
   const originalFetch = window.fetch;
@@ -15,7 +15,7 @@
         response
           .clone()
           .text()
-          .then((text) => post(url, response.status, text))
+          .then((text) => post(url, text))
           .catch(() => {});
       } catch {}
       return response;
@@ -34,7 +34,7 @@
         let text = '';
         if (type === '' || type === 'text') text = this.responseText;
         else if (type === 'json') text = JSON.stringify(this.response);
-        if (text) post(this.__siphonUrl, this.status, text);
+        if (text) post(this.__siphonUrl, text);
       } catch {}
     });
     return send.apply(this, args);
