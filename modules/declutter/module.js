@@ -300,6 +300,19 @@ ${redditColumns('.grid-container')}
       remove: [],
     },
     {
+      id: 'youtube-sponsored',
+      site: 'YouTube',
+      name: 'Sponsored results and feed ads',
+      enabled: false,
+      matches: ['https://www.youtube.com/*'],
+      hide: [
+        'ytd-search-pyv-renderer',
+        'ytd-rich-item-renderer:has(ytd-ad-slot-renderer)',
+        'ytd-ad-slot-renderer',
+      ],
+      remove: [],
+    },
+    {
       id: 'youtube-shorts-feed',
       site: 'YouTube',
       name: 'Shorts in feeds, search and sidebar',

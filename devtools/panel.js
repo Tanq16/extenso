@@ -197,6 +197,10 @@ const findByValue = async (needle) => {
     for (const q of request.queryString ?? []) add(`query ${q.name}`, q.value, { host, source: 'query', key: q.name });
     for (const head of request.headers ?? []) add(`req header ${head.name}`, head.value, { host, source: 'request.header', key: head.name });
     for (const p of request.postData?.params ?? []) add(`body ${p.name}`, p.value, { host, source: 'request.body', key: p.name });
+    const postJson = !request.postData?.params?.length && request.postData?.text && parseJson(request.postData.text);
+    if (postJson) {
+      for (const [path, value] of Object.entries(flatten(postJson))) add(`body ${path}`, value, { host, source: 'request.body', key: path });
+    }
     for (const head of response.headers ?? []) add(`resp header ${head.name}`, head.value, { host, source: 'response.header', key: head.name });
     const respJson = body && parseJson(body);
     if (respJson) {
