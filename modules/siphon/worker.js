@@ -198,7 +198,7 @@ chrome.cookies.onChanged.addListener(({ cookie, removed }) => {
 const scriptsFor = (settings) => {
   const rules = enabledRules(settings);
   const matchesFor = (sources) => [
-    ...new Set(rules.filter((rule) => sources.includes(rule.source)).map((rule) => rule.scope?.pattern).filter(Boolean)),
+    ...new Set(rules.filter((rule) => sources.includes(rule.source)).map((rule) => rule.scope?.pattern).filter(match.isValid)),
   ];
   const storageMatches = matchesFor([SOURCES.localStorage, SOURCES.sessionStorage]);
   const netMatches = matchesFor([SOURCES.responseBody]);

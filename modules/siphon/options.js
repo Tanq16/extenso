@@ -177,6 +177,16 @@ export async function render(container) {
     empty.hidden = Boolean(rules.length);
   };
 
+  chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area !== 'local' || !Object.hasOwn(changes, storage.settingsKey('siphon'))) return;
+    try {
+      rules = (await storage.getSettings('siphon')).rules;
+      draw();
+    } catch (error) {
+      setStatus(status, error.message, 'error');
+    }
+  });
+
   container.append(
     await moduleCard('siphon'),
     h('section', { className: 'card' },
