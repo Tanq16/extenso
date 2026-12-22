@@ -171,7 +171,6 @@ input.toggle:checked::before { transform: translateX(18px); background-color: va
   color: var(--subtext1);
   border-radius: 999px;
 }
-.badge.success { color: var(--green); background-color: rgba(166, 227, 161, 0.12); }
 .badge.error { color: var(--red); background-color: rgba(243, 139, 168, 0.12); }
 .badge.warning { color: var(--yellow); background-color: rgba(249, 226, 175, 0.12); }
 .badge.info { color: var(--blue); background-color: rgba(137, 180, 250, 0.12); }

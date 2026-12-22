@@ -87,9 +87,9 @@ Auto, subframe                          -> follow the top host's cached verdict
 - **Near-neutral colors**, with OKLCH chroma under 0.04, take the hue and chroma of those default colors. Out-of-gamut results lose chroma until they fit sRGB.
 - **`light-dark()`** values are left to the browser, and the engine sets `color-scheme: dark` on `html` and iframes. A site's own dark colors win. Dark Reader picks a branch from the system color scheme instead.
 - **Nested rules** are cached by their full chain of parent group rules, so identical rules under different parents each get an override.
-- **`@import`** rules are inlined with their `layer()`, `supports()`, and media conditions kept. Processed text is cached per URL, cycles are skipped, and depth is capped at 32.
+- **`@import`** rules are inlined with their `layer()`, `supports()`, and media conditions kept. Fetched text is cached per URL, cycles are skipped, and depth is capped at 32.
 - **Fetches** for stylesheets and images time out after 10 seconds.
-- **Cross-origin fetches** go through the service worker, with `credentials: 'omit'`, for `http:` and `https:` URLs only.
+- **Cross-origin fetches** go through the service worker, with `credentials: 'omit'`, for `http:` and `https:` URLs only. Stylesheets must be served as `text/css`. A page on a public host cannot fetch from localhost or a private network.
 - **Caches** live in memory for the page's lifetime. Dark Reader writes image details to the site's `sessionStorage`.
 - **Inline `!important` declarations** get their override written back on the element with `setProperty(..., 'important')`.
 - **Color attributes**: `bgcolor` is overridden as `background-color`, and a `background` attribute on `html` or `body` as `background-image`. Dark Reader looks both up by attribute name, which throws on `bgcolor` and stops the theme partway through the page.

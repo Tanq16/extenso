@@ -1,16 +1,16 @@
 (() => {
-  const SKIP = 'script, style, noscript, template, svg, canvas, iframe, object, embed, video, audio, input, select, textarea, button, nav, aside, footer, [aria-hidden="true"]';
+  const SKIP = 'script, style, noscript, template, svg, canvas, iframe, object, embed, video, audio, input, select, textarea, button, nav, aside, footer, :not(body) > [aria-hidden="true"]';
+  const MIN_ARTICLE_SHARE = 1 / 3;
+  const MIN_MAIN_SHARE = 1 / 10;
 
   const selection = getSelection();
   const range = selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
-  const largest = (selector) => [...document.querySelectorAll(selector)]
-    .filter((element) => element.checkVisibility() || getComputedStyle(element).display === 'contents')
-    .sort((a, b) => b.textContent.length - a.textContent.length)[0];
-  const root = range?.commonAncestorContainer ?? largest('article') ?? largest('main, [role="main"]') ?? document.body;
+  let root = null;
 
   const escape = (text) => text.replace(/[\\`*_[\]<]/g, '\\$&');
   const flat = (text) => text.replace(/\s+/g, ' ').trim();
-  const wrap = (mark, text) => (text.trim() ? `${mark}${text.trim()}${mark}` : text);
+  const inside = (text, format) => (text.trim() ? text.replace(text.trim(), format) : text);
+  const wrap = (mark, text) => inside(text, (inner) => `${mark}${inner}${mark}`);
   const url = (href) => href.replaceAll('(', '%28').replaceAll(')', '%29');
   const fence = (text, min) => '`'.repeat([...text.matchAll(/`+/g)].reduce((length, [run]) => Math.max(length, run.length + 1), min));
   const inRange = (node) => !range || range.intersectsNode(node);
@@ -74,8 +74,8 @@
       case 'A': {
         const text = content();
         if (!/^(https?|mailto|tel):/.test(node.href)) return text;
-        const label = text.includes('\n') ? escape(flat(node.innerText)) : text.trim();
-        return label && `[${label}](${url(node.href)})`;
+        const label = text.includes('\n') ? escape(flat(node.innerText)) : text;
+        return inside(label, (inner) => `[${inner}](${url(node.href)})`);
       }
       case 'STRONG': case 'B': return wrap('**', content());
       case 'EM': case 'I': return wrap('*', content());
@@ -88,9 +88,25 @@
     return display.startsWith('inline') || display === 'contents' ? text : `\n\n${text.trim()}\n\n`;
   };
 
-  const body = convert(root).replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  const convertFrom = (node) => {
+    root = node;
+    return { node, text: convert(node) };
+  };
+  const largest = (selector, min) => [...document.querySelectorAll(selector)]
+    .filter((element) => element.checkVisibility() || getComputedStyle(element).display === 'contents')
+    .map(convertFrom)
+    .filter(({ text }) => text.trim() && text.length >= min)
+    .sort((a, b) => b.text.length - a.text.length)[0];
+  const pageContent = () => {
+    const page = convertFrom(document.body);
+    const main = largest('main, [role="main"]', page.text.length * MIN_MAIN_SHARE) ?? page;
+    return largest('article', main.text.length * MIN_ARTICLE_SHARE) ?? main;
+  };
+
+  const content = range ? convertFrom(range.commonAncestorContainer) : pageContent();
+  const body = content.text.replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   if (!body) throw new Error('Found no text to copy.');
-  const title = range || root.querySelector('h1') ? '' : `# ${escape(document.title)}\n\n`;
+  const title = range || content.node.querySelector('h1') ? '' : `# ${escape(document.title)}\n\n`;
   const markdown = range ? body : `${title}${body}\n\nSource: ${location.href}`;
 
   let copied = false;
@@ -102,7 +118,9 @@
   };
   addEventListener('copy', onCopy, true);
   // navigator.clipboard.writeText rejects while the page is unfocused, as it is when this runs from the popup.
+  window.__extensoCopying = true;
   document.execCommand('copy');
+  delete window.__extensoCopying;
   removeEventListener('copy', onCopy, true);
   if (!copied) throw new Error('Could not copy to the clipboard.');
 

@@ -4,7 +4,7 @@
     const data = event.data;
     if (!data || data.tag !== 'siphon:net') return;
     globalThis.extenso.messages
-      .send('siphon', 'response', { url: data.url, status: data.status, body: data.body })
+      .send('siphon', 'response', { url: data.url, body: data.body })
       .catch(() => {});
   });
 })();

@@ -25,5 +25,10 @@ export async function render(container) {
     }
   });
 
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = area === 'local' && changes[storage.settingsKey('newtab')];
+    if (change && document.activeElement !== input) input.value = change.newValue?.url ?? '';
+  });
+
   container.append(await moduleCard('newtab', status, h('label', { className: 'field' }, 'Redirect URL', input)));
 }

@@ -13,7 +13,7 @@ const SHARED = {
   matchOriginAsFallback: true,
 };
 const SCRIPTS = [
-  ...(main.length ? [{ ...SHARED, id: 'main', js: main, world: 'MAIN' }] : []),
+  { ...SHARED, id: 'main', js: main, world: 'MAIN' },
   {
     ...SHARED,
     id: 'content',
@@ -88,21 +88,38 @@ const encode = (bytes) => {
   return btoa(binary);
 };
 
-const fetchResource = async ({ url, as = 'text', timeoutMs = FETCH_TIMEOUT }) => {
+const LOCAL_NAME = /(^|\.)(localhost|local|internal|lan|home\.arpa)$/;
+const LOCAL_IPV4 = /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(\.\d+)+$/;
+const LOCAL_IPV6 = /^\[(::|f[cd]|fe[89ab])/;
+const isLocal = (url) => {
+  const host = (URL.parse(url)?.hostname ?? '').replace(/\.$/, '');
+  if (host.startsWith('[')) return LOCAL_IPV6.test(host);
+  return LOCAL_NAME.test(host) || LOCAL_IPV4.test(host) || (host !== '' && !host.includes('.'));
+};
+
+const fetchResource = async ({ url, as = 'text', timeoutMs = FETCH_TIMEOUT }, { origin }) => {
   const target = URL.parse(url);
   if (!target || !['http:', 'https:'].includes(target.protocol)) throw new Error(`Refusing to fetch ${url}`);
   if (as !== 'text' && as !== 'dataURL') throw new Error(`Unknown fetch format: ${as}`);
+  const refuseLocal = (address) => {
+    if (isLocal(address) && !isLocal(origin)) throw new Error(`Refusing to fetch ${address} for ${origin}`);
+  };
+  refuseLocal(target.href);
   const response = await fetch(target.href, { credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-  if (as === 'text') return { text: await response.text() };
+  refuseLocal(response.url);
   const type = (response.headers.get('content-type') ?? 'application/octet-stream').replace(/\s+/g, '');
+  if (as === 'text') {
+    if (!/^text\/css(;|$)/i.test(type)) throw new Error(`Refusing to read ${type} from ${url} as a stylesheet`);
+    return { text: await response.text() };
+  }
   return { dataURL: `data:${type};base64,${encode(new Uint8Array(await response.arrayBuffer()))}` };
 };
 
-export async function onMessage(message) {
+export async function onMessage(message, sender) {
   switch (message.action) {
     case 'fetch':
-      return fetchResource(message);
+      return fetchResource(message, sender);
     case 'lookup':
       return lookup(urlOf(message.frame));
     case 'remember':

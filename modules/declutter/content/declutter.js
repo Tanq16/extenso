@@ -107,11 +107,13 @@
   };
 
   const observer = new MutationObserver((records) => {
+    const sweepAll = remove.includes(':has(');
+    if (sweepAll && records.some(({ addedNodes }) => addedNodes.length)) sweep(document);
     for (const { addedNodes, removedNodes } of records) {
       if (masonry && addedNodes.length === 1 && removedNodes.length === 1) inherit(addedNodes, removedNodes);
       for (const node of addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        if (remove && node.isConnected) sweep(node);
+        if (remove && !sweepAll && node.isConnected) sweep(node);
         if (masonry && node.isConnected) size(node);
       }
     }
@@ -153,6 +155,14 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && Object.hasOwn(changes, storage.settingsKey('declutter'))) refresh();
+  });
+
+  let path = location.pathname + location.search;
+  navigation.addEventListener('currententrychange', () => {
+    const next = location.pathname + location.search;
+    if (next === path) return;
+    path = next;
+    refresh();
   });
 
   if (document.readyState === 'loading') style.textContent = 'html { opacity: 0 !important; }';

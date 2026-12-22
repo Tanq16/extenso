@@ -39,7 +39,6 @@
   };
 
   const textCache = new Map();
-  const importCache = new Map();
 
   const loadText = (url) => {
     let promise = textCache.get(url);
@@ -57,17 +56,13 @@
     const { url, ...conditions } = parseImport(statement);
     const absolute = getAbsoluteURL(basePath, url);
     if (chain.has(absolute) || chain.size > MAX_IMPORT_DEPTH) return Promise.resolve('');
-    let processed = importCache.get(absolute);
-    if (!processed) {
-      processed = loadText(absolute)
-        .then((text) => inlineImports(text, getCSSBaseURL(absolute), new Set([...chain, absolute])))
-        .catch((error) => {
-          console.warn('[extenso] dark: import failed', absolute, error);
-          return '';
-        });
-      importCache.set(absolute, processed);
-    }
-    return processed.then((text) => (text ? wrapImport(text, conditions) : ''));
+    return loadText(absolute)
+      .then((text) => inlineImports(text, getCSSBaseURL(absolute), new Set([...chain, absolute])))
+      .then((text) => (text ? wrapImport(text, conditions) : ''))
+      .catch((error) => {
+        console.warn('[extenso] dark: import failed', absolute, error);
+        return '';
+      });
   };
 
   const inlineImports = async (cssText, basePath, chain = new Set()) => {
@@ -87,10 +82,7 @@
     return (result + text.slice(last)).trim();
   };
 
-  const clearCaches = () => {
-    textCache.clear();
-    importCache.clear();
-  };
+  const clearCaches = () => textCache.clear();
 
   engine.network = { loadText, loadDataURL, inlineImports, clearCaches };
 })();

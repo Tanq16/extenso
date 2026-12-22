@@ -93,6 +93,8 @@
     let wasLoadingError = false;
     let forceRender = false;
     let moveCount = 0;
+    let hrefChanged = false;
+    let reloadPending = false;
     const loadingLinkId = ++loadingLinkCounter;
     const isAsyncCancelled = () => cancelled;
     const sheetModifier = createStyleSheetModifier();
@@ -114,6 +116,7 @@
       if (!cssText) return;
       try {
         const fullText = await inlineImports(cssText, basePath, new Set(source ? [source] : []));
+        if (source && source !== element.href) return;
         const copy = corsCopies.get(element);
         if (copy) {
           if ((corsCopyLengths.get(element) ?? 0) < fullText.length) {
@@ -133,6 +136,12 @@
     };
 
     const observer = new MutationObserver((mutations) => {
+      if (element instanceof HTMLLinkElement && mutations.some(({ attributeName }) => attributeName === 'href')) {
+        corsCopies.delete(element);
+        corsCopyLengths.delete(element);
+        wasLoadingError = false;
+        hrefChanged = true;
+      }
       if (mutations.some((m) => m.type === 'characterData') && containsCSSImport()) {
         createOrUpdateCORSCopy((element.textContent ?? '').trim(), getCSSBaseURL(element.baseURI)).then(update);
       } else {
@@ -166,15 +175,15 @@
           [rules, error] = getRulesOrError();
         }
         if (rules && !hasImports(rules, false)) return rules;
+        source = element.href;
         try {
-          cssText = await loadText(element.href);
+          cssText = await loadText(source);
         } catch (loadError) {
-          console.warn('[extenso] dark: unable to load stylesheet', element.href, loadError);
+          console.warn('[extenso] dark: unable to load stylesheet', source, loadError);
           cssText = '';
         }
-        basePath = getCSSBaseURL(element.href);
-        source = element.href;
-        if (cancelled) return null;
+        basePath = getCSSBaseURL(source);
+        if (cancelled || source !== element.href) return null;
       } else if (containsCSSImport()) {
         cssText = element.textContent.trim();
         basePath = getCSSBaseURL(element.baseURI);
@@ -196,6 +205,7 @@
           isLoadingRules = false;
           loadingEnd();
           if (results) update();
+          if (reloadPending) onLinkLoad();
         })
         .catch((error) => {
           console.warn('[extenso] dark: unable to read stylesheet rules', error);
@@ -203,6 +213,14 @@
           loadingEnd();
         });
       return null;
+    };
+
+    const onLinkLoad = () => {
+      if (!hrefChanged || cancelled) return;
+      reloadPending = isLoadingRules;
+      if (reloadPending) return;
+      hrefChanged = false;
+      if (details({ secondRound: false })) update();
     };
 
     const insertStyle = () => {
@@ -267,6 +285,7 @@
       cancelled = true;
       positionWatcher?.stop();
       element.removeEventListener(EVENTS.updateSheet, onSheetChange);
+      element.removeEventListener('load', onLinkLoad);
     };
 
     const destroy = () => {
@@ -281,6 +300,7 @@
     const watch = () => {
       observer.observe(element, { attributes: true, childList: true, subtree: true, characterData: true });
       if (element instanceof HTMLStyleElement) element.addEventListener(EVENTS.updateSheet, onSheetChange);
+      if (element instanceof HTMLLinkElement) element.addEventListener('load', onLinkLoad);
     };
 
     const restore = () => {

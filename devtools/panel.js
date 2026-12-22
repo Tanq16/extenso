@@ -7,6 +7,7 @@ const records = [];
 let selected = null;
 let hostFilter = '';
 let pageHost = '';
+let latestRender = 0;
 
 const requestList = h('div', { className: 'requests' });
 const hostSelect = h('select', {});
@@ -20,10 +21,11 @@ const hostOf = (url) => {
   return parsed ? parsed.host : '';
 };
 
+const PLAIN_KEY = /^[^.[\]"]+$/;
 const flatten = (node, prefix = '', out = {}) => {
   if (node && typeof node === 'object') {
     for (const [key, value] of Object.entries(node)) {
-      const path = Array.isArray(node) ? `${prefix}[${key}]` : prefix ? `${prefix}.${key}` : key;
+      const path = Array.isArray(node) ? `${prefix}[${key}]` : PLAIN_KEY.test(key) ? `${prefix && `${prefix}.`}${key}` : `${prefix}[${JSON.stringify(key)}]`;
       if (value && typeof value === 'object') flatten(value, path, out);
       else out[path] = value;
     }
@@ -120,8 +122,9 @@ const section = (title, children) =>
   children.length ? h('section', { className: 'card' }, h('h3', {}, title), ...children) : null;
 
 const renderDetail = async () => {
-  detail.replaceChildren();
+  const id = ++latestRender;
   const context = await loadPageContext();
+  if (id !== latestRender) return;
   const sections = [];
 
   if (selected) {
@@ -180,14 +183,16 @@ const renderDetail = async () => {
     section('sessionStorage', sessionItems),
   );
 
-  detail.append(...sections.filter(Boolean));
+  detail.replaceChildren(...sections.filter(Boolean));
   if (!detail.childElementCount) detail.append(h('p', { className: 'empty' }, 'Select a request, or inspect the page cookies and storage.'));
 };
 
 const findByValue = async (needle) => {
   const query = needle.trim();
   if (!query) return renderDetail();
+  const id = ++latestRender;
   const context = await loadPageContext();
+  if (id !== latestRender) return;
   const results = [];
   const add = (label, value, template) => {
     if (value != null && String(value).includes(query)) results.push(item(label, value, template));
@@ -275,7 +280,7 @@ findInput.addEventListener('input', () => findByValue(findInput.value));
 
 document.querySelector('main').append(
   h('div', { className: 'row' }, hostSelect, findInput,
-    h('button', { type: 'button', className: 'small danger', onclick: () => { records.length = 0; selected = null; drawRequests(); renderDetail(); } }, 'Clear'),
+    h('button', { type: 'button', className: 'small danger', onclick: () => { records.length = 0; selected = null; hostFilter = ''; drawRequests(); renderDetail(); } }, 'Clear'),
   ),
   status,
   formSlot,
